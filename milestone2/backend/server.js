@@ -4,6 +4,8 @@ const bcrypt = require('bcryptjs');
 const session = require('express-session');
 const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
+const { authenticator } = require('otplib');
+const QRcode = require('qrcode');
 
 const app = express();
 const db = mysql.createPool({
@@ -49,13 +51,18 @@ app.post('/api/login', authLimiter, async (req, res) => {
     if (!email || !password) return res.status(400).send('Invalid input');
     try {
         const [rows] = await db.execute(
-        'SELECT id, name, password_hash FROM users WHERE email = ?',
+        'SELECT id, name, password_hash, mfa_enabled FROM users WHERE email = ?',
         [email.toLowerCase()]
         );
         const ok = rows.length && await bcrypt.compare(password, rows[0].password_hash);
         if (!ok) {
             console.log(`Login FAILED email=${email}`);
             return res.status(401).send('Invalid credentials');
+        }
+        if (rows[0].mfa_enabled) {
+            req.session.pendingUserId = rows[0].id;
+            logEvent('mfa_challenge', { userId: rows[0].id, ip: req.ip });
+            return res.redirect('/mfa.html');
         }
         req.session.userId = rows[0].id;
         console.log(`Login OK user=${rows[0].id}`);
@@ -89,3 +96,184 @@ app.post('/api/logout', (req, res) => {
 });
 
 app.listen(3000, '10.10.10.20', () => console.log('Backend listening on 10.10.10.20:3000'));
+function requireLogin(req, res, next) {
+    if (!req.session.userId) return res.status(401).json({ error: 'Not logged in' });
+    next();
+}
+const apiLimiter = rateLimit({ windowMs: 60 * 1000, max: 60 });
+const mfaLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 10 });
+
+// ---------- Search (Deezer API, called from the backend) ----------
+async function deezer(path) {
+    const r = await fetch('https://api.deezer.com' + path, { signal: AbortSignal.timeout(5000) });
+    if (!r.ok) throw new Error('deezer_' + r.status);
+    return r.json();
+}
+const mapTrack = t => ({
+    id: t.id, title: t.title, artist: t.artist ? t.artist.name : '', preview: t.preview
+});
+
+app.get('/api/search', requireLogin, apiLimiter, async (req, res) => {
+    const q = String(req.query.q || '').trim().slice(0, 100);
+    if (!q) return res.status(400).json({ error: 'Missing query' });
+    try {
+    const [t, p] = await Promise.all([
+        deezer('/search?limit=10&q=' + encodeURIComponent(q)),
+        deezer('/search/playlist?limit=6&q=' + encodeURIComponent(q))
+    ]);
+    logEvent('search', { userId: req.session.userId, q, ip: req.ip });
+    res.json({
+        tracks: (t.data || []).map(mapTrack),
+        playlists: (p.data || []).map(x => ({ id: x.id, title: x.title, tracks: x.nb_tracks }))
+    });
+    } catch (e) {
+        logEvent('search_failed', { userId: req.session.userId, reason: e.message });
+        res.status(502).json({ error: 'Search unavailable' });
+    }
+});
+
+app.get('/api/playlist/:id', requireLogin, apiLimiter, async (req, res) => {
+    if (!/^\d+$/.test(req.params.id)) return res.status(400).json({ error: 'Bad id' });
+    try {
+        const p = await deezer('/playlist/' + req.params.id);
+        res.json({ title: p.title, tracks: ((p.tracks && p.tracks.data) || []).slice(0, 25).map(mapTrack) });
+    } catch (e) {
+        res.status(502).json({ error: 'Playlist unavailable' });
+    }
+});
+
+// Fresh preview link (Deezer preview URLs can expire)
+app.get('/api/track/:id', requireLogin, apiLimiter, async (req, res) => {
+    if (!/^\d+$/.test(req.params.id)) return res.status(400).json({ error: 'Bad id' });
+    try {
+        res.json(mapTrack(await deezer('/track/' + req.params.id)));
+    } catch (e) {
+        res.status(502).json({ error: 'Track unavailable' });
+    }
+});
+
+// ---------- Audio player: save and resume the timestamp ----------
+app.post('/api/playback', requireLogin, async (req, res) => {
+    const trackId = Number(req.body.track_id);
+    const pos = Math.floor(Number(req.body.position));
+    const title = String(req.body.title || '').slice(0, 255);
+    const artist = String(req.body.artist || '').slice(0, 255);
+    if (!Number.isInteger(trackId) || trackId <= 0 || !Number.isFinite(pos) || pos < 0 || pos > 36000) {
+        return res.status(400).json({ error: 'Invalid input' });
+    }
+    try {
+        await db.execute(
+        `INSERT INTO playback (user_id, track_id, title, artist, position_seconds)
+        VALUES (?, ?, ?, ?, ?)
+        ON DUPLICATE KEY UPDATE position_seconds = VALUES(position_seconds),
+                               title = VALUES(title), artist = VALUES(artist)`,
+        [req.session.userId, trackId, title, artist, pos]
+        );
+        res.sendStatus(204);
+    } catch (e) {
+        logEvent('playback_error', { reason: e.code });
+        res.status(500).json({ error: 'Server error' });
+    }
+});
+
+app.get('/api/playback/last', requireLogin, async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    try {
+        const [rows] = await db.execute(
+        `SELECT track_id, title, artist, position_seconds FROM playback
+        WHERE user_id = ? ORDER BY updated_at DESC LIMIT 1`,
+        [req.session.userId]
+        );
+        res.json(rows[0] || null);
+    } catch (e) {
+        res.status(500).json({ error: 'Server error' });
+    }
+});
+
+// ---------- Comments / reviews ----------
+app.get('/api/comments/:trackId', requireLogin, async (req, res) => {
+    if (!/^\d+$/.test(req.params.trackId)) return res.status(400).json({ error: 'Bad id' });
+    try {
+        const [rows] = await db.execute(
+        `SELECT c.rating, c.body, c.created_at, u.name
+        FROM comments c JOIN users u ON u.id = c.user_id
+        WHERE c.track_id = ? ORDER BY c.created_at DESC LIMIT 50`,
+        [req.params.trackId]
+        );
+        res.json(rows);
+    } catch (e) {
+        res.status(500).json({ error: 'Server error' });
+    }
+});
+
+app.post('/api/comments/:trackId', requireLogin, apiLimiter, async (req, res) => {
+    const rating = Number(req.body.rating);
+    const body = String(req.body.body || '').trim();
+    if (!/^\d+$/.test(req.params.trackId) || !Number.isInteger(rating) || rating < 1 || rating > 5 ||
+        body.length < 1 || body.length > 500) {
+            return res.status(400).json({ error: 'Invalid input' });
+        }
+    try {
+        await db.execute(
+        'INSERT INTO comments (user_id, track_id, rating, body) VALUES (?, ?, ?, ?)',
+        [req.session.userId, req.params.trackId, rating, body]
+        );
+        logEvent('comment_added', { userId: req.session.userId, trackId: req.params.trackId, ip: req.ip });
+        res.sendStatus(201);
+    } catch (e) {
+        logEvent('comment_failed', { reason: e.code });
+        res.status(500).json({ error: 'Server error' });
+    }
+});
+
+// ---------- MFA (TOTP) ----------
+app.post('/api/mfa/setup', requireLogin, async (req, res) => {
+    try {
+        const [rows] = await db.execute('SELECT email, mfa_enabled FROM users WHERE id = ?', [req.session.userId]);
+        if (!rows.length) return res.status(401).json({ error: 'Not logged in' });
+        if (rows[0].mfa_enabled) return res.status(400).json({ error: 'MFA is already enabled' });
+        const secret = authenticator.generateSecret();
+        await db.execute('UPDATE users SET mfa_secret = ? WHERE id = ?', [secret, req.session.userId]);
+        const url = authenticator.keyuri(rows[0].email, 'Studio 11508', secret);
+        logEvent('mfa_setup_started', { userId: req.session.userId, ip: req.ip });
+        res.json({ qr: await QRCode.toDataURL(url), secret });
+    } catch (e) {
+        res.status(500).json({ error: 'Server error' });
+    }
+});
+
+app.post('/api/mfa/enable', requireLogin, mfaLimiter, async (req, res) => {
+    try {
+        const [rows] = await db.execute('SELECT mfa_secret FROM users WHERE id = ?', [req.session.userId]);
+        const code = String(req.body.code || '').trim();
+        if (!rows.length || !rows[0].mfa_secret || !authenticator.check(code, rows[0].mfa_secret)) {
+            logEvent('mfa_enable_failed', { userId: req.session.userId, ip: req.ip });
+            return res.status(400).json({ error: 'Invalid code' });
+        }
+        await db.execute('UPDATE users SET mfa_enabled = 1 WHERE id = ?', [req.session.userId]);
+        logEvent('mfa_enabled', { userId: req.session.userId, ip: req.ip });
+        res.sendStatus(204);
+    } catch (e) {
+        res.status(500).json({ error: 'Server error' });
+    }
+});
+
+app.post('/api/mfa/verify', mfaLimiter, async (req, res) => {
+    const id = req.session.pendingUserId;
+    if (!id) return res.status(401).send('Sign in first');
+    try {
+        const [rows] = await db.execute('SELECT mfa_secret FROM users WHERE id = ?', [id]);
+        const code = String(req.body.code || '').trim();
+    if (!rows.length || !rows[0].mfa_secret || !authenticator.check(code, rows[0].mfa_secret)) {
+        logEvent('mfa_failed', { userId: id, ip: req.ip });
+        return res.status(401).send('Invalid code');
+    }
+    delete req.session.pendingUserId;
+    req.session.userId = id;
+    logEvent('mfa_ok', { userId: id, ip: req.ip });
+    logEvent('login_ok', { userId: id, ip: req.ip });
+    res.redirect('/index.html');
+    } catch (e) {
+        res.status(500).send('Server error');
+    }
+});
