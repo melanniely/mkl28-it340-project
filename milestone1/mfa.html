@@ -1,0 +1,8 @@
+<form action="/api/mfa/verify" method="POST">
+    <div class="form-group">
+        <label for="code">6-digit code</label>
+        <input type="text" id="code" name="code" inputmode="numeric" pattern="[0-9]{6}"
+               maxlength="6" required autocomplete="one-time-code">
+    </div>
+    <button type="submit" class="btn-primary">Verify</button>
+</form>
