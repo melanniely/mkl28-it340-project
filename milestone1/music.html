@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Studio 11508 - Music</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <script src="transition.js"></script>
+    <!-- paste the <nav class="navbar"> block from index.html here -->
+    <main class="music-page">
+        <h2>Music</h2>
+        <div class="music-search">
+            <input type="text" id="q" placeholder="Search songs or playlists" maxlength="100">
+            <button type="button" id="search-btn" class="music-btn">Search</button>
+        </div>
+        <p id="status"></p>
+
+        <h3>Songs</h3>
+        <ul id="tracks" class="music-list"></ul>
+        <h3>Playlists</h3>
+        <ul id="playlists" class="music-list"></ul>
+
+        <section class="player">
+            <h3 id="now-playing">Nothing playing</h3>
+            <p id="resume-note"></p>
+            <audio id="audio" controls></audio>
+        </section>
+
+        <section>
+            <h3>Reviews</h3>
+            <select id="rating">
+                <option value="5">5 stars</option>
+                <option value="4">4 stars</option>
+                <option value="3">3 stars</option>
+                <option value="2">2 stars</option>
+                <option value="1">1 star</option>
+            </select>
+            <textarea id="body" maxlength="500" rows="3" placeholder="Write a review"></textarea>
+            <button type="button" id="comment-btn" class="music-btn">Post review</button>
+            <ul id="comments" class="music-list"></ul>
+        </section>
+    </main>
+    <script src="profile.js"></script>
+    <script src="music.js"></script>
+</body>
+</html>
