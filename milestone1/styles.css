@@ -251,3 +251,76 @@ html.is-loaded::after {
     padding-top: 0.8rem;
     border-top: 1px solid rgba(255, 255, 255, 0.1);
 }
+
+.music-page { 
+    padding: 2rem 3rem; 
+    color: var(--text-light); 
+}
+
+.music-page h3 { 
+    margin-top: 1.5rem; 
+}
+
+.music-search { 
+    display: flex; 
+    gap: 0.6rem; 
+    margin: 1rem 0;
+}
+
+.music-search input, .music-page textarea, .music-page select {
+    padding: 0.6rem; 
+    border-radius: 6px; 
+    border: 1px solid var(--accent-warm);
+    background: #1e1512;
+    color: var(--text-light); 
+    font: inherit;
+}
+
+.music-search input { 
+    flex: 1; 
+}
+
+.music-page textarea { 
+    display: block; 
+    width: 100%; 
+    margin: 0.6rem 0; 
+}
+
+.music-list { 
+    list-style: none; 
+    padding: 0; 
+}
+
+.music-list li {
+    display: flex; 
+    justify-content: space-between; 
+    align-items: center;
+    gap: 1rem; 
+    padding: 0.5rem 0; 
+    border-bottom: 1px solid rgba(255,255,255,0.1);
+}
+
+.music-btn {
+    padding: 0.4rem 1rem; 
+    border: none; 
+    border-radius: 6px; 
+    cursor: pointer;
+    background: var(--accent-warm); 
+    color: #fff; 
+    font: inherit;
+}
+
+.music-btn:hover { 
+    background: var(--accent-hover); 
+}
+
+.player audio { 
+    width: 100%; 
+    margin-top: 0.5rem; 
+}
+
+.user-dropdown a { 
+    display: block; 
+    margin-top: 0.8rem; 
+    color: var(--text-light); 
+}
