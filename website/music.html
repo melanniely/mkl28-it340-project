@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#100e0d"><title>Studio 11508 - Music</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<nav class="navbar">
+  <a href="music.html">Music</a><a href="gallery.html">Gallery</a><a href="security.html">Two-factor setup</a>
+  <h2>Studio 11508</h2>
+  <div class="nav-links"><a href="index.html">Home</a><a href="login.html" id="nav-login">Login</a><a href="register.html" id="nav-register">Register</a>
+    <div class="user-menu" id="user-menu" style="display:none"><button type="button" class="user-menu-toggle" id="user-menu-toggle">Welcome, <span id="welcome-name">Guest</span> ▾</button>
+      <div class="user-dropdown" id="user-dropdown"><h3 id="profile-name"></h3><p id="profile-email"></p><p id="profile-since"></p><form action="/api/logout" method="POST"><button class="dropdown-logout" type="submit">Log Out</button></form></div>
+    </div>
+  </div>
+</nav>
+<main class="page-wrap">
+  <section class="page-hero music-hero"><span class="eyebrow">The sound room</span><h1>Find your next frequency.</h1>
+    <p>Search Spotify's catalog, play music through your Spotify Premium account, and pick up where you left off.</p>
+    <div class="hero-actions"><a class="btn-primary" href="/api/spotify/connect" id="spotify-connect">Connect Spotify</a><span class="tag" id="spotify-status">Spotify not connected</span></div>
+  </section>
+
+  <section class="content-panel">
+    <div class="section-heading"><div><h2>Discover music</h2><p>Search tracks, artists, and playlists on Spotify.</p></div></div>
+    <form id="search-form" class="search-form">
+      <input id="search-query" type="search" minlength="2" placeholder="Try a song, artist, or playlist..." aria-label="Search Spotify" required>
+      <select id="search-type" aria-label="Search category"><option value="track,artist,playlist">Everything</option><option value="track">Songs</option><option value="artist">Artists</option><option value="playlist">Playlists</option></select>
+      <button class="btn-primary" type="submit">Search</button>
+    </form>
+    <p id="search-message" class="notice" role="status">Connect Spotify, then search for music.</p>
+    <div id="search-results" class="results-grid"></div>
+  </section>
+
+  <section class="content-panel player-panel">
+    <div class="section-heading"><div><h2>Now in the lounge</h2><p id="player-message">Connect Spotify and select a track to begin.</p></div><span class="tag" id="player-state">Player offline</span></div>
+    <div class="now-playing">
+      <img id="now-art" src="assets/leftpanel.jpg" alt="Current album artwork">
+      <div class="now-copy"><h3 id="now-title">Nothing playing yet</h3><p id="now-artist">Your selected song will appear here.</p><div class="progress-label"><span id="current-time">0:00</span><span id="total-time">0:00</span></div><div class="progress-track"><div id="progress-fill"></div></div></div>
+    </div>
+    <div class="player-controls">
+      <button id="previous" class="round-control" aria-label="Previous track">Ⅱ◀</button>
+      <button id="toggle-play" class="round-control play-control" aria-label="Play or pause">▶</button>
+      <button id="next" class="round-control" aria-label="Next track">▶Ⅱ</button>
+    </div>
+    <p class="small-muted">Spotify playback requires an eligible Spotify Premium account and a connected Spotify app/player. Playback availability is controlled by Spotify.</p>
+  </section>
+
+  <section class="content-panel">
+    <div class="section-heading"><div><h2>Song conversation</h2><p id="review-target">Select a song to read or write its reviews.</p></div></div>
+    <div id="track-review-list" class="review-list"></div>
+    <form id="track-review-form" class="review-form">
+      <label for="track-rating">Your rating</label>
+      <select id="track-rating"><option value="">No rating</option><option value="5">★★★★★ — 5 stars</option><option value="4">★★★★☆ — 4 stars</option><option value="3">★★★☆☆ — 3 stars</option><option value="2">★★☆☆☆ — 2 stars</option><option value="1">★☆☆☆☆ — 1 star</option></select>
+      <label for="track-comment">Write a review</label><textarea id="track-comment" rows="3" maxlength="2000" placeholder="What do you think of this song?"></textarea>
+      <button class="btn-primary" type="submit">Post review</button>
+    </form>
+  </section>
+</main>
+<footer class="site-footer">STUDIO 11508 · A SPACE BETWEEN WORLDS</footer>
+<script src="profile.js"></script><script src="music.js"></script><script src="https://sdk.scdn.co/spotify-player.js"></script>
+</body></html>
